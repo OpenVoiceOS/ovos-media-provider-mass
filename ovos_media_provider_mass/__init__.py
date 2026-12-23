@@ -17,9 +17,9 @@ from typing import ClassVar, List, Optional, Set
 
 from ovos_spec_tools.resources import LocaleResources
 from ovos_utils.log import LOG
-from ovos_utils.parse import MatchStrategy, fuzzy_match
 
 from mediavocab import MediaType, Release, Signals
+from mediavocab.text import fuzzy_ratio, token_sort_ratio
 from ovos_plugin_manager.templates.media_provider import MediaProvider
 
 from py_music_assistant import (
@@ -35,13 +35,8 @@ def confidence(query: str, title: str, artist: str = "") -> float:
 
     An artist alone gets 0.9 at most: many songs have the name of something else.
     """
-    query, title, artist = query.lower(), (title or "").lower(), (artist or "").lower()
-    score = fuzzy_match(title, query)
-    if artist:
-        score = max(score, 0.9 * fuzzy_match(artist, query),
-                    fuzzy_match(f"{title} {artist}", query,
-                                strategy=MatchStrategy.TOKEN_SORT_RATIO))
-    return score
+    return max(fuzzy_ratio(query, title), 0.9 * fuzzy_ratio(query, artist),
+               token_sort_ratio(query, f"{title} {artist}"))
 
 
 def score_release(release: Release, signals: Signals) -> float:
