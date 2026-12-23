@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.2a2](https://github.com/OpenVoiceOS/ovos-media-provider-mass/tree/0.0.2a2) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-media-provider-mass/compare/0.0.2a1...0.0.2a2)
+
+**Merged pull requests:**
+
+- fix: search Music Assistant without its name and score the artist [\#8](https://github.com/OpenVoiceOS/ovos-media-provider-mass/pull/8) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.2a1](https://github.com/OpenVoiceOS/ovos-media-provider-mass/tree/0.0.2a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-media-provider-mass/compare/0.0.1a6...0.0.2a1)
