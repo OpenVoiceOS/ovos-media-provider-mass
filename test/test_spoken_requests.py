@@ -10,12 +10,12 @@ from ovos_media_provider_mass import MAssMediaProvider
 TRACKS = [("Snowman", "Sia"), ("Wonderwall", "Oasis"), ("Thriller", "Michael Jackson")]
 
 
-def search(title, lang="en-US"):
+def search(title, lang="en-US", tracks=TRACKS):
     provider = MAssMediaProvider({"url": "http://mass.test"})
     api = provider._api = MagicMock()
     api.search_media.return_value = {"tracks": [
         {"media_type": "track", "name": name, "is_playable": True, "uri": f"library://track/{i}",
-         "artists": [{"name": artist}], "album": {"name": ""}} for i, (name, artist) in enumerate(TRACKS)]}
+         "artists": [{"name": artist}], "album": {"name": ""}} for i, (name, artist) in enumerate(tracks)]}
     return provider.search(Signals(title=title, medium=MediaType.MUSIC), lang), api
 
 
@@ -38,8 +38,6 @@ def sent(title, lang):
     ("da-DK", "queen på music assistant", "queen"),
     ("pl-PL", "queen na music assistant", "queen"),
     ("ru-RU", "queen на music assistant", "queen"),
-    ("eu-ES", "queen music assistant", "queen"),
-    ("en-US", "music assistant queen", "queen"),
     ("en-US", "music assistant", None),
     ("en-US", "queen", "queen"),
 ])
@@ -58,3 +56,15 @@ def test_the_title_and_the_artist_give_the_score(title, best):
     scores = {r.work.title: r.match_confidence for r in search(title)[0]}
     assert scores.pop(best) >= 0.7
     assert max(scores.values()) < 0.5
+
+
+@pytest.mark.parametrize("title,best", [
+    ("music assistant sessions", "Music Assistant Sessions"),
+    ("sessions on music assistant", "Sessions"),
+    ("sessions", "Sessions"),
+    ("music assistant thriller", "Thriller"),
+])
+def test_a_title_can_contain_the_name_of_the_service(title, best):
+    tracks = [("Sessions", "Sia"), ("Music Assistant Sessions", "Oasis"), ("Thriller", "Michael Jackson")]
+    results = search(title, tracks=tracks)[0]
+    assert max(results, key=lambda r: r.match_confidence).work.title == best

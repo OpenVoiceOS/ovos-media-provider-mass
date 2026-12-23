@@ -95,11 +95,21 @@ class MAssMediaProvider(MediaProvider):
             self._api = SimpleHTTPMusicAssistantClient(self.url, token=self.token)
         return self._api
 
-    def _without_service(self, title: str, lang: str) -> str:
-        """``title`` without the name of the service: "queen on music assistant" -> "queen"."""
+    def _queries(self, title: str, lang: str) -> List[str]:
+        """The texts to compare with a result: "queen on music assistant" gives ["queen"].
+
+        Without a preposition the name can be a part of the title, so "music assistant sessions"
+        gives itself and "sessions". Nothing for the name alone.
+        """
         # a language without the file uses the English one: it is a brand name
         voc_lang = lang if self._locale.voc_list("mass", lang) else "en-US"
-        return " ".join(self._locale.remove_voc(title, "mass", voc_lang).split())
+        title = " ".join(title.split())
+        short = " ".join(self._locale.remove_voc(title, "mass", voc_lang).split())
+        with_preposition = tuple(f" {s}" for s in self._locale.voc_list("mass", voc_lang)
+                                 if s != "music assistant")
+        if not short or title.lower().endswith(with_preposition):
+            return [short] if short else []
+        return list(dict.fromkeys((title, short)))
 
     def search(self, signals: Signals, lang: str = "en-us", *,
                supported_playback_types: Optional[Set[str]] = None,
@@ -114,24 +124,30 @@ class MAssMediaProvider(MediaProvider):
         :func:`score_release`. Returns ``[]`` when there is no query, no server
         configured, or the server is unreachable.
         """
-        query = self._without_service(signals.title or "", lang)
-        if not query or self.api is None:
+        queries = self._queries(signals.title or "", lang)
+        if not queries or self.api is None:
             return []
-        signals = signals.model_copy(update={"title": query})
 
-        try:
-            res = self.api.search_media(query, limit=self.max_results)
-        except Exception:
-            LOG.exception(f"Music Assistant search failed for query: {query!r}")
-            return []
+        found = {}
+        for query in queries:
+            try:
+                res = self.api.search_media(query, limit=self.max_results)
+            except Exception:
+                LOG.exception(f"Music Assistant search failed for query: {query!r}")
+                continue
+            for rel in search_to_releases(res):
+                found.setdefault(rel.uri, rel)
 
         medium = signals.medium
         narrow = medium in self.SERVED_MEDIA  # a specific type we serve was requested
 
         out: List[Release] = []
-        for rel in search_to_releases(res):
+        for rel in found.values():
             if narrow and rel.work.media_type != medium:
                 continue
-            rel.match_confidence = score_release(rel, signals)
+            # one point less for the second text: on a tie the full title wins
+            rel.match_confidence = max(
+                score_release(rel, signals.model_copy(update={"title": q})) - i / 100
+                for i, q in enumerate(queries))
             out.append(rel)
         return out
