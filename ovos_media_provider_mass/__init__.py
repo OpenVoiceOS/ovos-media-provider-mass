@@ -12,10 +12,12 @@ its mediavocab bridge (``search_to_releases``), which yields
 ``library://<type>/<id>`` identifier that the companion
 ``ovos-media-plugin-mass`` audio backend resolves and plays.
 """
+from os.path import dirname, join
 from typing import ClassVar, List, Optional, Set
 
+from ovos_spec_tools.resources import LocaleResources
 from ovos_utils.log import LOG
-from ovos_utils.parse import fuzzy_match
+from ovos_utils.parse import MatchStrategy, fuzzy_match
 
 from mediavocab import MediaType, Release, Signals
 from ovos_plugin_manager.templates.media_provider import MediaProvider
@@ -28,19 +30,32 @@ from py_music_assistant import (
 from ovos_media_provider_mass.version import __version__  # noqa: F401
 
 
+def confidence(query: str, title: str, artist: str = "") -> float:
+    """How well ``query`` matches a title, an artist, or both together, 0.0-1.0.
+
+    An artist alone gets 0.9 at most: many songs have the name of something else.
+    """
+    query, title, artist = query.lower(), (title or "").lower(), (artist or "").lower()
+    score = fuzzy_match(title, query)
+    if artist:
+        score = max(score, 0.9 * fuzzy_match(artist, query),
+                    fuzzy_match(f"{title} {artist}", query,
+                                strategy=MatchStrategy.TOKEN_SORT_RATIO))
+    return score
+
+
 def score_release(release: Release, signals: Signals) -> float:
     """Score a Release against the parsed request, in ``0.0``–``1.0``.
 
-    Title similarity (``fuzzy_match``) is the base; a small bonus is added when
+    :func:`confidence` of the title and artist is the base; a small bonus is added when
     the requested artist appears in the result and when the item is a Music
     Assistant favourite. The OCP pipeline ranks across providers, so only the
     relative order within this provider's results matters.
     """
     query = (signals.title or "").strip().lower()
-    title = (release.work.title or "").lower()
-    score = fuzzy_match(title, query) if query else 0.5
-
     artist = (release.work.extra.get("artist") or "").lower()
+    score = confidence(query, release.work.title, artist) if query else 0.5
+
     want_artist = (signals.artist or "").strip().lower()
     if artist and (want_artist or query):
         if (want_artist and want_artist in artist) or (query and artist in query):
@@ -70,6 +85,7 @@ class MAssMediaProvider(MediaProvider):
 
     def __init__(self, config: Optional[dict] = None):
         super().__init__(config)
+        self._locale = LocaleResources(join(dirname(__file__), "locale"))
         self.url: str = (self.config.get("url") or "").strip()
         self.token: Optional[str] = self.config.get("token")
         self.max_results: int = int(self.config.get("max_results", 10))
@@ -84,6 +100,12 @@ class MAssMediaProvider(MediaProvider):
             self._api = SimpleHTTPMusicAssistantClient(self.url, token=self.token)
         return self._api
 
+    def _without_service(self, title: str, lang: str) -> str:
+        """``title`` without the name of the service: "queen on music assistant" -> "queen"."""
+        # a language without the file uses the English one: it is a brand name
+        voc_lang = lang if self._locale.voc_list("mass", lang) else "en-US"
+        return " ".join(self._locale.remove_voc(title, "mass", voc_lang).split())
+
     def search(self, signals: Signals, lang: str = "en-us", *,
                supported_playback_types: Optional[Set[str]] = None,
                blocked_genres: Optional[Set[str]] = None,
@@ -97,9 +119,10 @@ class MAssMediaProvider(MediaProvider):
         :func:`score_release`. Returns ``[]`` when there is no query, no server
         configured, or the server is unreachable.
         """
-        query = (signals.title or "").strip()
+        query = self._without_service(signals.title or "", lang)
         if not query or self.api is None:
             return []
+        signals = signals.model_copy(update={"title": query})
 
         try:
             res = self.api.search_media(query, limit=self.max_results)
