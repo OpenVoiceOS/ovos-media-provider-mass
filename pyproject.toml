@@ -19,8 +19,9 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "mediavocab>=1.0.0",
+    "mediavocab>=1.1.0",
     "ovos-plugin-manager>=2.8.0a1,<4.0.0",
+    "ovos-spec-tools>=0.4.0a1",
     "py-music-assistant>=0.1.0a3",
 ]
 
@@ -38,6 +39,9 @@ music_assistant = "ovos_media_provider_mass:MAssMediaProvider"
 
 [tool.setuptools]
 packages = ["ovos_media_provider_mass"]
+
+[tool.setuptools.package-data]
+ovos_media_provider_mass = ["locale/*/*.voc"]
 
 [tool.setuptools.dynamic]
 version = { attr = "ovos_media_provider_mass.version.__version__" }

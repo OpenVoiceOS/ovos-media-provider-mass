@@ -14,6 +14,12 @@ Playback of the returned `library://…` uris is done by the companion [`ovos-me
 | `playback_type` | `AUDIO` |
 | `genre_filter` | *(none)* |
 
+A request can name the service: "play Queen on Music Assistant". The provider searches without that name.
+The words are in `ovos_media_provider_mass/locale/<language>/mass.voc`. A language without
+that file uses the English one.
+
+The score compares the request with the title, the artist, or both together.
+
 ## Install
 
 ```bash
